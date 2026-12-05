@@ -1,0 +1,33 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { ZodError } from 'zod';
+import { env } from './config.js';
+import { HttpError } from './lib/http.js';
+import { requireAuth } from './middleware/auth.js';
+import authRoutes from './routes/auth.js';
+import customerRoutes from './routes/customers.js';
+import invoiceRoutes from './routes/invoices.js';
+import dashboardRoutes from './routes/dashboard.js';
+import collectionRoutes from './routes/collections.js';
+
+export const app = express();
+app.disable('x-powered-by');
+app.use(helmet());
+app.use(cors({ origin: env.WEB_ORIGIN, credentials: false }));
+app.use(express.json({ limit: '1mb' }));
+app.get('/health', (_req, res) => res.json({ status: 'ok', service: 'tempodesk-api', version: '0.1.0' }));
+app.use('/api/auth', authRoutes);
+app.use('/api/customers', requireAuth, customerRoutes);
+app.use('/api/invoices', requireAuth, invoiceRoutes);
+app.use('/api/dashboard', requireAuth, dashboardRoutes);
+app.use('/api/collections', requireAuth, collectionRoutes);
+app.use((_req, _res, next) => next(new HttpError(404, 'Endpoint tidak ditemukan.', 'NOT_FOUND')));
+app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (error instanceof ZodError) return res.status(400).json({ error: 'Data yang dikirim belum valid.', code: 'VALIDATION_ERROR', details: error.issues.map((issue) => ({ field: issue.path.join('.'), message: issue.message })) });
+  if (error instanceof HttpError) return res.status(error.status).json({ error: error.message, code: error.code });
+  const pgError = error as { code?: string; message?: string };
+  if (pgError.code === '23505') return res.status(409).json({ error: 'Data duplikat.', code: 'DUPLICATE_DATA' });
+  console.error('Unhandled API error:', error);
+  return res.status(500).json({ error: env.NODE_ENV === 'production' ? 'Terjadi kesalahan pada server.' : (pgError.message ?? 'Internal server error'), code: 'INTERNAL_ERROR' });
+});
