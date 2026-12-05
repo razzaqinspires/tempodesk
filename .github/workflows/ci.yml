@@ -1,0 +1,41 @@
+name: CI
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: tempodesk_test
+          POSTGRES_USER: tempodesk
+          POSTGRES_PASSWORD: tempodesk_test
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U tempodesk -d tempodesk_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run db:migrate
+        env:
+          NODE_ENV: test
+          API_PORT: 4000
+          WEB_ORIGIN: http://localhost:5173
+          DATABASE_URL: postgresql://tempodesk:tempodesk_test@localhost:5432/tempodesk_test
+          JWT_SECRET: ci-only-secret-that-is-long-enough-to-pass-validation
+      - run: npm test
+      - run: npm run build
+        env:
+          NODE_ENV: test
+          API_PORT: 4000
+          WEB_ORIGIN: http://localhost:5173
+          DATABASE_URL: postgresql://tempodesk:tempodesk_test@localhost:5432/tempodesk_test
+          JWT_SECRET: ci-only-secret-that-is-long-enough-to-pass-validation
