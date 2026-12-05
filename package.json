@@ -1,0 +1,17 @@
+{
+  "name": "tempodesk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Receivables and collection workspace for small distributors and wholesalers.",
+  "workspaces": ["apps/api", "apps/web"],
+  "scripts": {
+    "dev": "concurrently -k -n API,WEB -c blue,green \"npm run dev -w @tempodesk/api\" \"npm run dev -w @tempodesk/web\"",
+    "dev:api": "npm run dev -w @tempodesk/api",
+    "dev:web": "npm run dev -w @tempodesk/web",
+    "build": "npm run build -w @tempodesk/api && npm run build -w @tempodesk/web",
+    "test": "npm run test -w @tempodesk/api",
+    "db:migrate": "npm run db:migrate -w @tempodesk/api"
+  },
+  "devDependencies": { "concurrently": "^9.1.2" },
+  "engines": { "node": ">=22.0.0" }
+}
