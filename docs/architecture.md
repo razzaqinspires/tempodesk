@@ -1,4 +1,4 @@
-# TempoDesk Architecture — 0.1.0
+# TempoDesk Architecture — 0.3.0
 
 ## System boundary
 
@@ -47,6 +47,7 @@ Payments are append-only in the current API. A payment transaction locks its inv
 
 - JWT access tokens are stateless and cannot yet be revoked individually.
 - The first invoice form enters one line item; the API accepts multiple lines.
-- No automated WhatsApp API messaging is included.
+- WhatsApp click-to-chat opens a prefilled message only; no automated WhatsApp API messaging is included.
+- The collections workspace is a read-only priority queue; collection notes are created through the invoice detail API endpoint.
 - No PDF invoice, tax calculation, inventory, accounting ledger, recurring invoice, or multi-currency support.
 - PostgreSQL integration testing is required before production use.
