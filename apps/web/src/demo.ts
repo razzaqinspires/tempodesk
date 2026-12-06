@@ -68,7 +68,24 @@ export const DEMO_INVOICES: DemoInvoice[] = [
   { id: "demo-invoice-6", invoice_number: "INV-2026-0072", due_date: "2026-12-15", customer_name: "PT Sumber Pangan", total_amount: 1000000, paid_amount: 0, outstanding_amount: 1000000, payment_status: "Belum lunas" }
 ];
 
-export const DEMO_RECEIVABLES = [
+export type DemoReceivable = {
+  invoice_id: string;
+  invoice_number: string;
+  issue_date: string;
+  due_date: string;
+  customer_id: string;
+  customer_name: string;
+  customer_phone: string | null;
+  total_amount: number;
+  paid_amount: number;
+  outstanding_amount: number;
+  days_overdue: number;
+  last_note: string | null;
+  last_outcome: string | null;
+  next_follow_up_date: string | null;
+};
+
+export const DEMO_RECEIVABLES: DemoReceivable[] = [
   {
     invoice_id: "demo-invoice-1", invoice_number: "INV-2026-0081", issue_date: "2026-11-10",
     due_date: "2026-12-10", customer_id: "demo-customer-1", customer_name: "PT Sinar Jaya",
@@ -111,4 +128,4 @@ export const DEMO_RECEIVABLES = [
     outstanding_amount: 1000000, days_overdue: 0, last_note: null, last_outcome: null,
     next_follow_up_date: null
   }
-] as const;
+];
