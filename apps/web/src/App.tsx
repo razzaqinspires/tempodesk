@@ -1,52 +1,368 @@
-import { useEffect, useState } from 'react';
-import { api, formatIDR, shortDate } from './api';
+import { useEffect, useMemo, useState } from "react";
+import { api, formatIDR, shortDate } from "./api";
+import {
+  DEMO_CUSTOMERS,
+  DEMO_INVOICES,
+  DEMO_ORGANIZATION,
+  DEMO_SUMMARY,
+  DEMO_USER
+} from "./demo";
 
 type User = { name: string; email: string; role: string };
-type Summary = { totalOutstanding: number; overdueAmount: number; dueNext7Days: number; openInvoiceCount: number; overdueInvoiceCount: number; customerCount: number; aging: { key: string; label: string; amount: number }[] };
+type Summary = {
+  totalOutstanding: number;
+  overdueAmount: number;
+  dueNext7Days: number;
+  openInvoiceCount: number;
+  overdueInvoiceCount: number;
+  customerCount: number;
+  aging: { key: string; label: string; amount: number }[];
+};
 type Customer = { id: string; name: string; phone?: string; outstanding_amount: number; invoice_count: number };
-type Invoice = { id: string; invoice_number: string; due_date: string; customer_name: string; total_amount: number; paid_amount: number; outstanding_amount: number; payment_status: string };
+type Invoice = {
+  id: string;
+  invoice_number: string;
+  due_date: string;
+  customer_name: string;
+  total_amount: number;
+  paid_amount: number;
+  outstanding_amount: number;
+  payment_status: string;
+};
 type AuthResult = { token: string; user: User; organization: { name: string } };
 
-export default function App() {
- const [token,setToken]=useState(localStorage.getItem('tempodesk_token')||'');
- const [user,setUser]=useState<User|null>(null);
- const [org,setOrg]=useState('');
- const [mode,setMode]=useState<'login'|'register'>('login');
- const [email,setEmail]=useState(''); const [password,setPassword]=useState('');
- const [fullName,setFullName]=useState(''); const [organizationName,setOrganizationName]=useState('');
- const [summary,setSummary]=useState<Summary|null>(null);
- const [customers,setCustomers]=useState<Customer[]>([]);
- const [invoices,setInvoices]=useState<Invoice[]>([]);
- const [error,setError]=useState(''); const [busy,setBusy]=useState(false);
- const [customerName,setCustomerName]=useState(''); const [customerPhone,setCustomerPhone]=useState('');
- const [section,setSection]=useState<'overview'|'customers'|'invoices'>('overview');
+const DEMO_SESSION_KEY = "tempodesk_demo_mode";
+const APP_VERSION = "0.2.0";
 
- async function refresh() {
-  const [s,c,i]=await Promise.all([
-   api<{summary:Summary}>('/api/dashboard/summary'),
-   api<{customers:Customer[]}>('/api/customers'),
-   api<{invoices:Invoice[]}>('/api/invoices')
-  ]);
-  setSummary(s.summary);setCustomers(c.customers);setInvoices(i.invoices);
- }
- useEffect(()=>{if(token){api<{user:User;organization:{name:string}}>('/api/auth/me').then(r=>{setUser(r.user);setOrg(r.organization.name);return refresh();}).catch(e=>{setError(e.message);localStorage.removeItem('tempodesk_token');setToken('');});}},[token]);
- async function authenticate(e:React.FormEvent) {
-  e.preventDefault();setBusy(true);setError('');
-  try {
-   const path=mode==='register'?'/api/auth/register':'/api/auth/login';
-   const body=mode==='register'?{organizationName,fullName,email,password}:{email,password};
-   const result=await api<AuthResult>(path,{method:'POST',body:JSON.stringify(body)});
-   localStorage.setItem('tempodesk_token',result.token);setToken(result.token);setUser(result.user);setOrg(result.organization.name);
-  }catch(err){setError(err instanceof Error?err.message:'Autentikasi gagal.');}finally{setBusy(false);}
- }
- async function addCustomer(e:React.FormEvent) {
-  e.preventDefault();setError('');
-  try{await api('/api/customers',{method:'POST',body:JSON.stringify({name:customerName,phone:customerPhone||undefined})});setCustomerName('');setCustomerPhone('');await refresh();}
-  catch(err){setError(err instanceof Error?err.message:'Gagal menambahkan pelanggan.');}
- }
- function logout(){localStorage.removeItem('tempodesk_token');setToken('');setUser(null);setSummary(null);}
- if(!token||!user) return <main className="auth-shell"><section className="auth-card"><div className="brand-mark">T</div><p className="eyebrow">WORKSPACE PIUTANG DISTRIBUTOR</p><h1>TempoDesk</h1><p className="muted">Kelola faktur tempo, pembayaran, dan tindak lanjut penagihan dalam satu tempat.</p><div className="tabs"><button className={mode==='login'?'active':''} onClick={()=>setMode('login')}>Masuk</button><button className={mode==='register'?'active':''} onClick={()=>setMode('register')}>Daftar bisnis</button></div><form onSubmit={authenticate}>{mode==='register'&&<><label>Nama bisnis<input required value={organizationName} onChange={e=>setOrganizationName(e.target.value)} /></label><label>Nama lengkap<input required value={fullName} onChange={e=>setFullName(e.target.value)} /></label></>}<label>Email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} /></label><label>Kata sandi<input type="password" minLength={mode==='register'?10:1} required value={password} onChange={e=>setPassword(e.target.value)} /></label><button className="primary full" disabled={busy}>{busy?'Memproses…':mode==='register'?'Buat akun':'Masuk ke TempoDesk'}</button></form>{error&&<p className="error">{error}</p>}<p className="fine-print">Versi 0.1.0 · Data bisnis terisolasi per organisasi</p></section></main>;
- return <div className="app-shell"><aside className="sidebar"><div className="brand"><span className="brand-mark small">T</span><div><b>TempoDesk</b><small>Receivables workspace</small></div></div><div className="org-label">{org}</div><nav><button className={section==='overview'?'selected':''} onClick={()=>setSection('overview')}>▦ <span>Ringkasan</span></button><button className={section==='customers'?'selected':''} onClick={()=>setSection('customers')}>♙ <span>Pelanggan</span></button><button className={section==='invoices'?'selected':''} onClick={()=>setSection('invoices')}>▤ <span>Faktur & piutang</span></button></nav><div className="sidebar-bottom"><span>{user.name}</span><button onClick={logout}>Keluar</button></div></aside><main className="main"><header><div><p className="eyebrow">DASHBOARD / {section.toUpperCase()}</p><h1>{section==='overview'?'Ringkasan bisnis':section==='customers'?'Daftar pelanggan':'Faktur & piutang'}</h1></div><button className="ghost" onClick={()=>refresh().catch(e=>setError(e.message))}>Muat ulang ↻</button></header>{error&&<div className="error-banner">{error}</div>}{section==='overview'&&summary&&<><div className="metrics"><Metric title="Total piutang aktif" value={formatIDR(summary.totalOutstanding)} /><Metric title="Sudah jatuh tempo" value={formatIDR(summary.overdueAmount)} /><Metric title="Jatuh tempo 7 hari" value={formatIDR(summary.dueNext7Days)} /><Metric title="Pelanggan" value={String(summary.customerCount)} /></div><div className="content-grid"><section className="panel"><div className="panel-head"><div><h2>Analisis umur piutang</h2><p>Distribusi saldo berdasarkan keterlambatan</p></div></div>{summary.aging.map(a=><div className="aging-row" key={a.key}><span>{a.label}</span><b>{formatIDR(a.amount)}</b></div>)}</section><section className="panel"><h2>Perlu perhatian</h2><div className="attention"><b>{summary.overdueInvoiceCount}</b><span>faktur melewati jatuh tempo</span></div><div className="attention"><b>{summary.openInvoiceCount}</b><span>faktur belum lunas</span></div><p className="muted">Catat hasil komunikasi dan jadwalkan tindak lanjut melalui daftar faktur.</p></section></div></>}{section==='customers'&&<section className="panel"><h2>Tambah pelanggan</h2><form className="inline-form" onSubmit={addCustomer}><input placeholder="Nama pelanggan" required value={customerName} onChange={e=>setCustomerName(e.target.value)} /><input placeholder="Nomor WhatsApp (opsional)" value={customerPhone} onChange={e=>setCustomerPhone(e.target.value)} /><button className="primary">Simpan</button></form><DataTable headers={['Pelanggan','Telepon','Faktur','Piutang']} rows={customers.map(c=>[c.name,c.phone||'—',String(c.invoice_count),formatIDR(c.outstanding_amount)])} /></section>}{section==='invoices'&&<section className="panel"><h2>Daftar faktur</h2><DataTable headers={['Nomor','Pelanggan','Jatuh tempo','Status','Total','Sisa piutang']} rows={invoices.map(i=>[i.invoice_number,i.customer_name,shortDate(i.due_date),i.payment_status,formatIDR(i.total_amount),formatIDR(i.outstanding_amount)])} /></section>}<footer>TempoDesk 0.1.0 · Fondasi awal produk · Jangan gunakan data produksi sebelum audit keamanan.</footer></main></div>;
+export default function App() {
+  const [isDemo, setIsDemo] = useState(() => localStorage.getItem(DEMO_SESSION_KEY) === "true");
+  const [token, setToken] = useState(() =>
+    localStorage.getItem(DEMO_SESSION_KEY) === "true" ? "" : (localStorage.getItem("tempodesk_token") || "")
+  );
+  const [user, setUser] = useState<User | null>(null);
+  const [org, setOrg] = useState("");
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [organizationName, setOrganizationName] = useState("");
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [customerQuery, setCustomerQuery] = useState("");
+  const [section, setSection] = useState<"overview" | "customers" | "invoices">("overview");
+
+  async function refresh() {
+    if (isDemo) {
+      setSummary(DEMO_SUMMARY);
+      setCustomers(DEMO_CUSTOMERS);
+      setInvoices(DEMO_INVOICES);
+      setError("");
+      return;
+    }
+    const [s, c, i] = await Promise.all([
+      api<{ summary: Summary }>("/api/dashboard/summary"),
+      api<{ customers: Customer[] }>("/api/customers"),
+      api<{ invoices: Invoice[] }>("/api/invoices")
+    ]);
+    setSummary(s.summary);
+    setCustomers(c.customers);
+    setInvoices(i.invoices);
+  }
+
+  useEffect(() => {
+    if (isDemo) {
+      localStorage.removeItem("tempodesk_token");
+      setUser(DEMO_USER);
+      setOrg(DEMO_ORGANIZATION);
+      setSummary(DEMO_SUMMARY);
+      setCustomers(DEMO_CUSTOMERS);
+      setInvoices(DEMO_INVOICES);
+      setError("");
+      return;
+    }
+    if (!token) return;
+    let active = true;
+    api<{ user: User; organization: { name: string } }>("/api/auth/me")
+      .then(async (result) => {
+        if (!active) return;
+        setUser(result.user);
+        setOrg(result.organization.name);
+        await refresh();
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Sesi tidak dapat diverifikasi.");
+        localStorage.removeItem("tempodesk_token");
+        setToken("");
+        setUser(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, isDemo]);
+
+  async function authenticate(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const path = mode === "register" ? "/api/auth/register" : "/api/auth/login";
+      const body = mode === "register"
+        ? { organizationName, fullName, email, password }
+        : { email, password };
+      const result = await api<AuthResult>(path, { method: "POST", body: JSON.stringify(body) });
+      localStorage.removeItem(DEMO_SESSION_KEY);
+      localStorage.setItem("tempodesk_token", result.token);
+      setIsDemo(false);
+      setToken(result.token);
+      setUser(result.user);
+      setOrg(result.organization.name);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Autentikasi gagal.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startDemo() {
+    localStorage.removeItem("tempodesk_token");
+    localStorage.setItem(DEMO_SESSION_KEY, "true");
+    setToken("");
+    setIsDemo(true);
+    setUser(DEMO_USER);
+    setOrg(DEMO_ORGANIZATION);
+    setSummary(DEMO_SUMMARY);
+    setCustomers(DEMO_CUSTOMERS);
+    setInvoices(DEMO_INVOICES);
+    setSection("overview");
+    setError("");
+  }
+
+  async function addCustomer(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isDemo) return;
+    setError("");
+    try {
+      await api("/api/customers", {
+        method: "POST",
+        body: JSON.stringify({ name: customerName, phone: customerPhone || undefined })
+      });
+      setCustomerName("");
+      setCustomerPhone("");
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal menambahkan pelanggan.");
+    }
+  }
+
+  function logout() {
+    localStorage.removeItem("tempodesk_token");
+    localStorage.removeItem(DEMO_SESSION_KEY);
+    setToken("");
+    setIsDemo(false);
+    setUser(null);
+    setOrg("");
+    setSummary(null);
+    setCustomers([]);
+    setInvoices([]);
+    setError("");
+    setSection("overview");
+  }
+
+  const filteredCustomers = useMemo(() => {
+    const query = customerQuery.trim().toLowerCase();
+    if (!query) return customers;
+    return customers.filter((customer) =>
+      customer.name.toLowerCase().includes(query) || (customer.phone || "").toLowerCase().includes(query)
+    );
+  }, [customers, customerQuery]);
+
+  if ((!token && !isDemo) || !user) {
+    return (
+      <main className="auth-shell">
+        <section className="auth-card">
+          <div className="auth-brand-row">
+            <div className="brand-mark">T</div>
+            <span className="brand-version">WORKSPACE PIUTANG · V{APP_VERSION}</span>
+          </div>
+          <p className="eyebrow">RECEIVABLES MANAGEMENT WORKSPACE</p>
+          <h1>TempoDesk</h1>
+          <p className="auth-description">
+            Pantau piutang, pembayaran parsial, dan tindak lanjut penagihan distributor dalam satu workspace.
+          </p>
+
+          <div className="demo-entry">
+            <div className="demo-entry-copy">
+              <span className="demo-pill"><span className="status-dot" /> DEMO INTERAKTIF</span>
+              <strong>Jelajahi TempoDesk tanpa membuat akun</strong>
+              <p>Masuk dengan data simulasi. Tidak perlu email, kata sandi, atau koneksi database.</p>
+            </div>
+            <button className="primary demo-button" type="button" onClick={startDemo}>Masuk mode demo <span aria-hidden="true">→</span></button>
+          </div>
+
+          <div className="auth-divider"><span>atau masuk dengan akun bisnis</span></div>
+          <div className="tabs" role="tablist" aria-label="Pilihan autentikasi">
+            <button type="button" role="tab" aria-selected={mode === "login"} className={mode === "login" ? "active" : ""} onClick={() => setMode("login")}>Masuk</button>
+            <button type="button" role="tab" aria-selected={mode === "register"} className={mode === "register" ? "active" : ""} onClick={() => setMode("register")}>Daftar bisnis</button>
+          </div>
+
+          <form onSubmit={authenticate}>
+            {mode === "register" && (
+              <>
+                <label>Nama bisnis<input required autoComplete="organization" value={organizationName} onChange={(event) => setOrganizationName(event.target.value)} placeholder="Contoh: CV Sumber Makmur" /></label>
+                <label>Nama lengkap<input required autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Nama pemilik atau admin" /></label>
+              </>
+            )}
+            <label>Email<input type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="nama@perusahaan.co.id" /></label>
+            <label>Kata sandi<input type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={mode === "register" ? 10 : 1} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder={mode === "register" ? "Minimal 10 karakter" : "Masukkan kata sandi"} /></label>
+            <button className="primary full" type="submit" disabled={busy}>{busy ? "Memproses…" : mode === "register" ? "Buat akun bisnis" : "Masuk ke TempoDesk"}</button>
+          </form>
+          {error && <p className="error auth-error" role="alert">{error}</p>}
+          <p className="fine-print">Akun demo menggunakan data contoh lokal dan tidak terhubung ke data bisnis.</p>
+        </section>
+        <p className="auth-footer">TempoDesk · Workspace operasional piutang distributor</p>
+      </main>
+    );
+  }
+
+  const agingMax = Math.max(1, ...(summary?.aging.map((item) => item.amount) || [1]));
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <span className="brand-mark small">T</span>
+          <div><b>TempoDesk</b><small>Receivables workspace</small></div>
+        </div>
+        <div className="workspace-label">WORKSPACE</div>
+        <div className="org-card">
+          <span className="org-avatar">{org.slice(0, 1).toUpperCase()}</span>
+          <span><b>{org}</b><small>{isDemo ? "Lingkungan simulasi" : "Workspace bisnis"}</small></span>
+        </div>
+        <nav aria-label="Navigasi utama">
+          <button className={section === "overview" ? "selected" : ""} onClick={() => setSection("overview")}><span className="nav-icon">▦</span><span>Ringkasan</span></button>
+          <button className={section === "customers" ? "selected" : ""} onClick={() => setSection("customers")}><span className="nav-icon">♙</span><span>Pelanggan</span></button>
+          <button className={section === "invoices" ? "selected" : ""} onClick={() => setSection("invoices")}><span className="nav-icon">▤</span><span>Faktur & piutang</span></button>
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="profile">
+            <span className="profile-avatar">{(user.name || "U").slice(0, 1).toUpperCase()}</span>
+            <span><b>{user.name}</b><small>{isDemo ? "Akun demo" : user.role}</small></span>
+          </div>
+          <button className="logout-button" onClick={logout} aria-label="Keluar dari TempoDesk">Keluar</button>
+        </div>
+      </aside>
+
+      <main className="main">
+        <header className="page-header">
+          <div>
+            <p className="eyebrow">WORKSPACE <span>/</span> {section === "overview" ? "RINGKASAN" : section === "customers" ? "PELANGGAN" : "FAKTUR"}</p>
+            <h1>{section === "overview" ? "Ringkasan bisnis" : section === "customers" ? "Pelanggan" : "Faktur & piutang"}</h1>
+            <p className="page-subtitle">{section === "overview" ? "Pantau posisi piutang dan prioritas penagihan." : section === "customers" ? "Kelola relasi pelanggan dan saldo piutang." : "Tinjau status pembayaran dan tanggal jatuh tempo."}</p>
+          </div>
+          <button className="ghost refresh-button" onClick={() => refresh().catch((err) => setError(err.message))}><span aria-hidden="true">↻</span> Muat ulang</button>
+        </header>
+
+        {isDemo && (
+          <div className="demo-banner">
+            <span className="demo-banner-icon">i</span>
+            <div><b>Anda sedang berada di mode demo</b><p>Seluruh angka dan daftar di halaman ini adalah data simulasi. Tidak ada perubahan yang dikirim ke server.</p></div>
+            <button onClick={logout}>Akhiri demo</button>
+          </div>
+        )}
+        {error && <div className="error-banner" role="alert">{error}</div>}
+
+        {section === "overview" && summary && (
+          <>
+            <div className="metrics">
+              <Metric title="Total piutang aktif" value={formatIDR(summary.totalOutstanding)} note="Saldo belum diterima" tone="blue" />
+              <Metric title="Sudah jatuh tempo" value={formatIDR(summary.overdueAmount)} note={summary.overdueInvoiceCount + " faktur terlambat"} tone="red" />
+              <Metric title="Jatuh tempo 7 hari" value={formatIDR(summary.dueNext7Days)} note="Perlu dijadwalkan" tone="amber" />
+              <Metric title="Pelanggan aktif" value={String(summary.customerCount)} note="Dengan catatan piutang" tone="green" />
+            </div>
+
+            <div className="content-grid">
+              <section className="panel aging-panel">
+                <div className="panel-heading"><div><p className="section-kicker">ANALISIS PIUTANG</p><h2>Umur piutang</h2><p>Kelompok saldo berdasarkan status jatuh tempo</p></div><span className="panel-symbol">◷</span></div>
+                <div className="aging-list">
+                  {summary.aging.map((item) => {
+                    const percentage = Math.round((item.amount / agingMax) * 100);
+                    return <div className="aging-item" key={item.key}>
+                      <div className="aging-label"><span>{item.label}</span><b>{formatIDR(item.amount)}</b></div>
+                      <div className="aging-track"><span style={{ width: percentage + "%" }} /></div>
+                    </div>;
+                  })}
+                </div>
+              </section>
+              <section className="panel attention-panel">
+                <div className="panel-heading"><div><p className="section-kicker">TINDAK LANJUT</p><h2>Perlu perhatian</h2><p>Ringkasan pekerjaan penagihan</p></div><span className="panel-symbol warning-symbol">!</span></div>
+                <div className="attention-stat"><strong>{summary.overdueInvoiceCount.toString().padStart(2, "0")}</strong><span>Faktur melewati jatuh tempo</span></div>
+                <div className="attention-stat"><strong>{summary.openInvoiceCount.toString().padStart(2, "0")}</strong><span>Faktur belum lunas</span></div>
+                <button className="text-action" onClick={() => setSection("invoices")}>Lihat daftar faktur <span aria-hidden="true">→</span></button>
+              </section>
+            </div>
+
+            <section className="panel recent-panel">
+              <div className="panel-heading"><div><p className="section-kicker">MONITORING</p><h2>Faktur yang perlu dipantau</h2><p>Daftar contoh faktur dengan sisa pembayaran</p></div><button className="text-action" onClick={() => setSection("invoices")}>Semua faktur <span aria-hidden="true">→</span></button></div>
+              <InvoiceTable invoices={invoices.slice(0, 4)} />
+            </section>
+          </>
+        )}
+
+        {section === "customers" && (
+          <section className="panel table-panel">
+            <div className="panel-heading table-heading"><div><p className="section-kicker">DATABASE PELANGGAN</p><h2>Daftar pelanggan</h2><p>{customers.length} pelanggan terdaftar di workspace</p></div><span className="count-chip">{customers.length} pelanggan</span></div>
+            {isDemo ? (
+              <div className="readonly-note">Mode demo hanya-baca. Penambahan atau perubahan data dinonaktifkan.</div>
+            ) : (
+              <form className="inline-form" onSubmit={addCustomer}>
+                <input aria-label="Nama pelanggan" placeholder="Nama pelanggan" required value={customerName} onChange={(event) => setCustomerName(event.target.value)} />
+                <input aria-label="Nomor WhatsApp pelanggan" placeholder="Nomor WhatsApp (opsional)" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} />
+                <button className="primary" type="submit">Tambah pelanggan</button>
+              </form>
+            )}
+            <div className="table-toolbar"><span>Daftar akun pelanggan</span><input className="search-input" aria-label="Cari pelanggan" placeholder="Cari nama atau nomor…" value={customerQuery} onChange={(event) => setCustomerQuery(event.target.value)} /></div>
+            <CustomerTable customers={filteredCustomers} />
+          </section>
+        )}
+
+        {section === "invoices" && (
+          <section className="panel table-panel">
+            <div className="panel-heading table-heading"><div><p className="section-kicker">MONITORING PEMBAYARAN</p><h2>Faktur & piutang</h2><p>Periksa nilai faktur, pembayaran, dan saldo tersisa</p></div><span className="count-chip">{invoices.length} faktur</span></div>
+            {isDemo && <div className="readonly-note">Data simulasi. Status dan nominal tidak merepresentasikan transaksi nyata.</div>}
+            <InvoiceTable invoices={invoices} />
+          </section>
+        )}
+
+        <footer className="app-footer"><span>TempoDesk v{APP_VERSION}</span><span>{isDemo ? "DEMO ENVIRONMENT · DATA SIMULASI" : "DATA WORKSPACE · TERISOLASI PER ORGANISASI"}</span></footer>
+      </main>
+    </div>
+  );
 }
-function Metric({title,value}:{title:string;value:string}){return <section className="metric"><span>{title}</span><strong>{value}</strong></section>}
-function DataTable({headers,rows}:{headers:string[];rows:string[][]}){return <div className="table-wrap"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.length?rows.map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j}>{v}</td>)}</tr>):<tr><td colSpan={headers.length} className="empty">Belum ada data.</td></tr>}</tbody></table></div>}
+
+function Metric({ title, value, note, tone }: { title: string; value: string; note: string; tone: "blue" | "red" | "amber" | "green" }) {
+  return <section className="metric"><span className={"metric-icon " + tone} aria-hidden="true" /><span className="metric-title">{title}</span><strong>{value}</strong><small>{note}</small></section>;
+}
+
+function CustomerTable({ customers }: { customers: Customer[] }) {
+  return <div className="table-wrap"><table><thead><tr><th>Pelanggan</th><th>Nomor kontak</th><th>Faktur terbuka</th><th className="numeric">Sisa piutang</th></tr></thead><tbody>
+    {customers.length ? customers.map((customer) => <tr key={customer.id}><td><b className="table-primary">{customer.name}</b></td><td>{customer.phone || "—"}</td><td>{customer.invoice_count}</td><td className="numeric amount-cell">{formatIDR(customer.outstanding_amount)}</td></tr>) : <tr><td colSpan={4} className="empty">Pelanggan tidak ditemukan.</td></tr>}
+  </tbody></table></div>;
+}
+
+function InvoiceTable({ invoices }: { invoices: Invoice[] }) {
+  return <div className="table-wrap"><table><thead><tr><th>Nomor faktur</th><th>Pelanggan</th><th>Jatuh tempo</th><th>Status</th><th className="numeric">Total faktur</th><th className="numeric">Sisa piutang</th></tr></thead><tbody>
+    {invoices.length ? invoices.map((invoice) => <tr key={invoice.id}><td><b className="table-primary">{invoice.invoice_number}</b></td><td>{invoice.customer_name}</td><td>{shortDate(invoice.due_date)}</td><td><span className={"status-tag " + statusTone(invoice.payment_status)}>{invoice.payment_status}</span></td><td className="numeric">{formatIDR(invoice.total_amount)}</td><td className="numeric amount-cell">{formatIDR(invoice.outstanding_amount)}</td></tr>) : <tr><td colSpan={6} className="empty">Belum ada faktur.</td></tr>}
+  </tbody></table></div>;
+}
+
+function statusTone(status: string) {
+  if (status.toLowerCase().includes("terlambat")) return "late";
+  if (status.toLowerCase().includes("sebagian")) return "partial";
+  return "pending";
+}
