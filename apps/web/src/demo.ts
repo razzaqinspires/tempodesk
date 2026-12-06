@@ -37,16 +37,16 @@ export const DEMO_ORGANIZATION = "CV Sumber Makmur";
 export const DEMO_SUMMARY: DemoSummary = {
   totalOutstanding: 20100000,
   overdueAmount: 9300000,
-  dueNext7Days: 9800000,
+  dueNext7Days: 10800000,
   openInvoiceCount: 6,
   overdueInvoiceCount: 3,
   customerCount: 6,
   aging: [
-    { key: "current", label: "Belum jatuh tempo", amount: 9800000 },
-    { key: "1-7", label: "1–7 hari terlambat", amount: 2800000 },
-    { key: "8-30", label: "8–30 hari terlambat", amount: 4500000 },
-    { key: "31-60", label: "31–60 hari terlambat", amount: 2100000 },
-    { key: "60+", label: "Lebih dari 60 hari", amount: 900000 }
+    { key: "current", label: "Belum jatuh tempo", amount: 10800000 },
+    { key: "1-7", label: "1–7 hari terlambat", amount: 2700000 },
+    { key: "8-30", label: "8–30 hari terlambat", amount: 4800000 },
+    { key: "31-60", label: "31–60 hari terlambat", amount: 1800000 },
+    { key: "60+", label: "Lebih dari 60 hari", amount: 0 }
   ]
 };
 
