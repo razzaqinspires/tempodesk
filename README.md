@@ -4,11 +4,12 @@
 
 TempoDesk is an early MVP foundation for tracking customers, credit invoices, partial payments, outstanding balances, and collection follow-ups. It is designed around Indonesian Rupiah (integer IDR values) and an organization-scoped data model.
 
-> Product status: `0.1.0` — engineering foundation. This is not yet a market-validated product. Pricing and feature priorities remain hypotheses until customer interviews and pilot usage confirm them.
+> Product status: `0.2.0` — MVP engineering foundation with an isolated demo workspace. This is not yet a market-validated product. Pricing and feature priorities remain hypotheses until customer interviews and pilot usage confirm them.
 
 ## Included in this version
 
-- Organization registration and email/password sign-in.
+- Organization registration and email/password sign-in (requires a configured API).
+- No-account demo login with seeded sample customers, invoices, and receivables; demo data is local, clearly labeled, and read-only.
 - Organization-scoped customer records.
 - Credit invoices with one or more line items.
 - Partial payments with overpayment protection.
@@ -31,13 +32,17 @@ The API derives the organization scope from the signed-in user's token. Every cu
 - npm 10 or later
 - Docker Desktop / Docker Engine, or a PostgreSQL 15+ database
 
+## Demo mode
+
+Open the web app and select **Masuk mode demo**. The demo session uses sample data bundled with the frontend, requires no API or PostgreSQL connection, and never writes demo changes to the business database. Select **Akhiri demo** or **Keluar** to clear the demo session. Demo figures are illustrative and must not be treated as real financial records.
+
 ## Run locally
 
 1. Copy `.env.example` to `.env` and replace `JWT_SECRET` with a unique random secret of at least 32 characters.
 2. Start PostgreSQL: `docker compose up -d db`
 3. Install dependencies and migrate: `npm install && npm run db:migrate`
 4. Start API and web app: `npm run dev`
-5. Open `http://localhost:5173`. API health: `http://localhost:4000/health`.
+5. Set `VITE_API_URL=http://localhost:4000` in `apps/web/.env.local`, then open `http://localhost:5173`. API health: `http://localhost:4000/health`.
 
 For separate terminals, use `npm run dev:api` and `npm run dev:web`.
 
