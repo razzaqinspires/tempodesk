@@ -67,3 +67,48 @@ export const DEMO_INVOICES: DemoInvoice[] = [
   { id: "demo-invoice-5", invoice_number: "INV-2026-0075", due_date: "2026-12-02", customer_name: "Toko Rejeki Baru", total_amount: 2400000, paid_amount: 600000, outstanding_amount: 1800000, payment_status: "Terlambat" },
   { id: "demo-invoice-6", invoice_number: "INV-2026-0072", due_date: "2026-12-15", customer_name: "PT Sumber Pangan", total_amount: 1000000, paid_amount: 0, outstanding_amount: 1000000, payment_status: "Belum lunas" }
 ];
+
+export const DEMO_RECEIVABLES = [
+  {
+    invoice_id: "demo-invoice-1", invoice_number: "INV-2026-0081", issue_date: "2026-11-10",
+    due_date: "2026-12-10", customer_id: "demo-customer-1", customer_name: "PT Sinar Jaya",
+    customer_phone: "0812-3456-7801", total_amount: 8500000, paid_amount: 2300000,
+    outstanding_amount: 6200000, days_overdue: 0, last_note: "Pelanggan meminta salinan faktur.",
+    last_outcome: "other", next_follow_up_date: "2026-12-08"
+  },
+  {
+    invoice_id: "demo-invoice-2", invoice_number: "INV-2026-0080", issue_date: "2026-11-01",
+    due_date: "2026-11-30", customer_id: "demo-customer-2", customer_name: "UD Berkah Niaga",
+    customer_phone: "0813-2222-4502", total_amount: 4800000, paid_amount: 0,
+    outstanding_amount: 4800000, days_overdue: 6, last_note: "Belum ada jawaban saat dihubungi.",
+    last_outcome: "no_answer", next_follow_up_date: "2026-12-07"
+  },
+  {
+    invoice_id: "demo-invoice-3", invoice_number: "INV-2026-0078", issue_date: "2026-11-08",
+    due_date: "2026-12-08", customer_id: "demo-customer-3", customer_name: "Toko Maju Bersama",
+    customer_phone: "0821-7788-1603", total_amount: 6100000, paid_amount: 2500000,
+    outstanding_amount: 3600000, days_overdue: 0, last_note: "Pelanggan mengonfirmasi penerimaan barang.",
+    last_outcome: "other", next_follow_up_date: "2026-12-08"
+  },
+  {
+    invoice_id: "demo-invoice-4", invoice_number: "INV-2026-0077", issue_date: "2026-10-20",
+    due_date: "2026-11-25", customer_id: "demo-customer-4", customer_name: "CV Mitra Sejahtera",
+    customer_phone: "0811-9000-7104", total_amount: 3200000, paid_amount: 500000,
+    outstanding_amount: 2700000, days_overdue: 11, last_note: "Pelanggan menjanjikan pembayaran bertahap.",
+    last_outcome: "promised_to_pay", next_follow_up_date: "2026-12-09"
+  },
+  {
+    invoice_id: "demo-invoice-5", invoice_number: "INV-2026-0075", issue_date: "2026-11-02",
+    due_date: "2026-12-02", customer_id: "demo-customer-5", customer_name: "Toko Rejeki Baru",
+    customer_phone: "0852-1133-2805", total_amount: 2400000, paid_amount: 600000,
+    outstanding_amount: 1800000, days_overdue: 4, last_note: "Perlu konfirmasi jadwal transfer.",
+    last_outcome: "promised_to_pay", next_follow_up_date: "2026-12-06"
+  },
+  {
+    invoice_id: "demo-invoice-6", invoice_number: "INV-2026-0072", issue_date: "2026-11-28",
+    due_date: "2026-12-15", customer_id: "demo-customer-6", customer_name: "PT Sumber Pangan",
+    customer_phone: "0812-9900-1206", total_amount: 1000000, paid_amount: 0,
+    outstanding_amount: 1000000, days_overdue: 0, last_note: null, last_outcome: null,
+    next_follow_up_date: null
+  }
+] as const;
