@@ -37,7 +37,7 @@ export const DEMO_ORGANIZATION = "CV Sumber Makmur";
 export const DEMO_SUMMARY: DemoSummary = {
   totalOutstanding: 20100000,
   overdueAmount: 9300000,
-  dueNext7Days: 10800000,
+  dueNext7Days: 9800000,
   openInvoiceCount: 6,
   overdueInvoiceCount: 3,
   customerCount: 6,
