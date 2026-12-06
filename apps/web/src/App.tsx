@@ -31,6 +31,15 @@ type Invoice = {
   payment_status: string;
 };
 type AuthResult = { token: string; user: User; organization: { name: string } };
+type InvoiceLine = { id: string; description: string; quantity: number; unit_price: number; line_total: number };
+type InvoicePayment = { id: string; amount: number; payment_date: string; method: string; reference?: string | null; notes?: string | null; created_at?: string };
+type InvoiceCollectionNote = { id: string; note: string; outcome: string | null; next_follow_up_date: string | null; created_at?: string };
+type InvoiceDetail = {
+  invoice: Invoice & { issue_date: string; customer_phone?: string | null; status: string };
+  items: InvoiceLine[];
+  payments: InvoicePayment[];
+  collectionNotes: InvoiceCollectionNote[];
+};
 type Receivable = {
   invoice_id: string;
   invoice_number: string;
@@ -50,7 +59,7 @@ type Receivable = {
 
 
 const DEMO_SESSION_KEY = "tempodesk_demo_mode";
-const APP_VERSION = "0.3.0";
+const APP_VERSION = "0.4.0";
 
 export default function App() {
   const [isDemo, setIsDemo] = useState(() => localStorage.getItem(DEMO_SESSION_KEY) === "true");
@@ -76,6 +85,21 @@ export default function App() {
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerQuery, setCustomerQuery] = useState("");
   const [section, setSection] = useState<"overview" | "customers" | "invoices" | "collections">("overview");
+  const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
+  const [invoiceDetail, setInvoiceDetail] = useState<InvoiceDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
+  const [detailSuccess, setDetailSuccess] = useState("");
+  const [actionBusy, setActionBusy] = useState(false);
+  const [formMode, setFormMode] = useState<"payment" | "note" | null>(null);
+  const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentDate, setPaymentDate] = useState(() => localDateISO());
+  const [paymentMethod, setPaymentMethod] = useState("bank_transfer");
+  const [paymentReference, setPaymentReference] = useState("");
+  const [paymentNotes, setPaymentNotes] = useState("");
+  const [collectionNoteText, setCollectionNoteText] = useState("");
+  const [collectionOutcome, setCollectionOutcome] = useState("promised_to_pay");
+  const [nextFollowUpDate, setNextFollowUpDate] = useState("");
 
   async function refresh() {
     if (isDemo) {
@@ -186,6 +210,182 @@ export default function App() {
     }
   }
 
+  async function openInvoiceDetail(invoice: Invoice) {
+    setSelectedInvoice(invoice);
+    setInvoiceDetail(null);
+    setDetailError("");
+    setDetailSuccess("");
+    setFormMode(null);
+    setDetailLoading(true);
+    setPaymentAmount("");
+    setPaymentDate(localDateISO());
+    setPaymentReference("");
+    setPaymentNotes("");
+    setCollectionNoteText("");
+    setNextFollowUpDate("");
+    try {
+      if (isDemo) {
+        const receivable = receivables.find((item) => item.invoice_id === invoice.id);
+        const customer = customers.find((item) => item.id === receivable?.customer_id);
+        const seededPayments: InvoicePayment[] = invoice.paid_amount > 0
+          ? [{ id: "demo-payment-seed-" + invoice.id, amount: invoice.paid_amount, payment_date: "2026-12-01", method: "bank_transfer", reference: "DEMO-SEED", notes: "Pembayaran simulasi awal", created_at: "2026-12-01T09:00:00.000Z" }]
+          : [];
+        const seededNotes: InvoiceCollectionNote[] = receivable?.last_note
+          ? [{ id: "demo-note-seed-" + invoice.id, note: receivable.last_note, outcome: receivable.last_outcome || null, next_follow_up_date: receivable.next_follow_up_date || null, created_at: "2026-12-05T09:00:00.000Z" }]
+          : [];
+        setInvoiceDetail({
+          invoice: { ...invoice, issue_date: receivable?.issue_date || "2026-11-01", customer_phone: customer?.phone || null, status: "issued" },
+          items: [],
+          payments: seededPayments,
+          collectionNotes: seededNotes
+        });
+      } else {
+        const result = await api<InvoiceDetail>("/api/invoices/" + encodeURIComponent(invoice.id));
+        setInvoiceDetail(result);
+      }
+    } catch (err) {
+      setDetailError(err instanceof Error ? err.message : "Detail faktur tidak dapat dimuat.");
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  async function submitPayment(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!invoiceDetail || !selectedInvoice) return;
+    const amount = Number(paymentAmount);
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      setDetailError("Nominal pembayaran harus berupa bilangan Rupiah bulat yang lebih besar dari nol.");
+      return;
+    }
+    if (amount > invoiceDetail.invoice.outstanding_amount) {
+      setDetailError("Nominal pembayaran melebihi sisa piutang faktur.");
+      return;
+    }
+    setActionBusy(true);
+    setDetailError("");
+    setDetailSuccess("");
+    try {
+      if (isDemo) {
+        const remaining = invoiceDetail.invoice.outstanding_amount - amount;
+        const paid = invoiceDetail.invoice.paid_amount + amount;
+        const wasOverdue = selectedInvoice.payment_status === "overdue" || selectedInvoice.payment_status === "Terlambat";
+        const nextStatus = remaining === 0 ? "paid" : paid > 0 ? "partial" : wasOverdue ? "overdue" : "unpaid";
+        const updatedInvoice: Invoice = { ...selectedInvoice, paid_amount: paid, outstanding_amount: remaining, payment_status: nextStatus };
+        const payment: InvoicePayment = {
+          id: "demo-payment-" + Date.now(),
+          amount,
+          payment_date: paymentDate,
+          method: paymentMethod,
+          reference: paymentReference || null,
+          notes: paymentNotes || null,
+          created_at: new Date().toISOString()
+        };
+        setInvoices((current) => current.map((item) => item.id === selectedInvoice.id ? updatedInvoice : item));
+        setReceivables((current) => current
+          .map((item) => item.invoice_id === selectedInvoice.id ? { ...item, paid_amount: paid, outstanding_amount: remaining } : item)
+          .filter((item) => item.outstanding_amount > 0));
+        setSummary((current) => {
+          if (!current) return current;
+          const receipt = receivables.find((item) => item.invoice_id === selectedInvoice.id);
+          const wasLate = (receipt?.days_overdue || 0) > 0;
+          const bucketKey = !wasLate ? "current" : (receipt!.days_overdue <= 7 ? "1-7" : receipt!.days_overdue <= 30 ? "8-30" : receipt!.days_overdue <= 60 ? "31-60" : "60+");
+          return {
+            ...current,
+            totalOutstanding: Math.max(0, current.totalOutstanding - amount),
+            overdueAmount: wasLate ? Math.max(0, current.overdueAmount - amount) : current.overdueAmount,
+            openInvoiceCount: remaining === 0 ? Math.max(0, current.openInvoiceCount - 1) : current.openInvoiceCount,
+            overdueInvoiceCount: wasLate && remaining === 0 ? Math.max(0, current.overdueInvoiceCount - 1) : current.overdueInvoiceCount,
+            aging: current.aging.map((item) => item.key === bucketKey ? { ...item, amount: Math.max(0, item.amount - amount) } : item)
+          };
+        });
+        setInvoiceDetail((current) => current ? {
+          ...current,
+          invoice: { ...current.invoice, paid_amount: paid, outstanding_amount: remaining },
+          payments: [payment, ...current.payments]
+        } : current);
+        setSelectedInvoice(updatedInvoice);
+      } else {
+        await api("/api/invoices/" + encodeURIComponent(selectedInvoice.id) + "/payments", {
+          method: "POST",
+          body: JSON.stringify({
+            amount,
+            paymentDate,
+            method: paymentMethod,
+            reference: paymentReference || undefined,
+            notes: paymentNotes || undefined
+          })
+        });
+        await refresh();
+        const updated = await api<InvoiceDetail>("/api/invoices/" + encodeURIComponent(selectedInvoice.id));
+        setInvoiceDetail(updated);
+        setSelectedInvoice({
+          ...selectedInvoice,
+          paid_amount: updated.invoice.paid_amount,
+          outstanding_amount: updated.invoice.outstanding_amount,
+          payment_status: updated.invoice.outstanding_amount === 0 ? "paid" : "partial"
+        });
+      }
+      setPaymentAmount("");
+      setPaymentReference("");
+      setPaymentNotes("");
+      setFormMode(null);
+      setDetailSuccess("Pembayaran berhasil dicatat" + (isDemo ? " dalam simulasi." : "."));
+    } catch (err) {
+      setDetailError(err instanceof Error ? err.message : "Pembayaran tidak dapat dicatat.");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function submitCollectionNote(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!invoiceDetail || !selectedInvoice) return;
+    const noteText = collectionNoteText.trim();
+    if (noteText.length < 2) {
+      setDetailError("Catatan penagihan minimal 2 karakter.");
+      return;
+    }
+    setActionBusy(true);
+    setDetailError("");
+    setDetailSuccess("");
+    try {
+      const note: InvoiceCollectionNote = {
+        id: "note-" + Date.now(),
+        note: noteText,
+        outcome: collectionOutcome,
+        next_follow_up_date: nextFollowUpDate || null,
+        created_at: new Date().toISOString()
+      };
+      if (isDemo) {
+        setReceivables((current) => current.map((item) => item.invoice_id === selectedInvoice.id
+          ? { ...item, last_note: noteText, last_outcome: collectionOutcome, next_follow_up_date: nextFollowUpDate || null }
+          : item));
+        setInvoiceDetail((current) => current ? { ...current, collectionNotes: [note, ...current.collectionNotes] } : current);
+      } else {
+        await api("/api/invoices/" + encodeURIComponent(selectedInvoice.id) + "/collection-notes", {
+          method: "POST",
+          body: JSON.stringify({
+            note: noteText,
+            outcome: collectionOutcome,
+            nextFollowUpDate: nextFollowUpDate || null
+          })
+        });
+        await refresh();
+        const updated = await api<InvoiceDetail>("/api/invoices/" + encodeURIComponent(selectedInvoice.id));
+        setInvoiceDetail(updated);
+      }
+      setCollectionNoteText("");
+      setNextFollowUpDate("");
+      setFormMode(null);
+      setDetailSuccess("Aktivitas penagihan berhasil disimpan" + (isDemo ? " dalam simulasi." : "."));
+    } catch (err) {
+      setDetailError(err instanceof Error ? err.message : "Catatan penagihan tidak dapat disimpan.");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
   function logout() {
     localStorage.removeItem("tempodesk_token");
     localStorage.removeItem(DEMO_SESSION_KEY);
@@ -197,6 +397,9 @@ export default function App() {
     setCustomers([]);
     setInvoices([]);
     setReceivables([]);
+    setSelectedInvoice(null);
+    setInvoiceDetail(null);
+    setFormMode(null);
     setError("");
     setSection("overview");
   }
@@ -321,6 +524,65 @@ export default function App() {
         )}
         {error && <div className="error-banner" role="alert">{error}</div>}
 
+        {selectedInvoice && (
+          <div className="invoice-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedInvoice(null); }}>
+            <section className="invoice-dialog" role="dialog" aria-modal="true" aria-labelledby="invoice-dialog-title">
+              <header className="invoice-dialog-header">
+                <div><p className="section-kicker">INVOICE WORKSPACE</p><h2 id="invoice-dialog-title">{selectedInvoice.invoice_number}</h2><p>{selectedInvoice.customer_name}</p></div>
+                <button className="dialog-close" type="button" aria-label="Tutup detail faktur" onClick={() => { setSelectedInvoice(null); setInvoiceDetail(null); setFormMode(null); }}>×</button>
+              </header>
+              {detailLoading && <div className="dialog-loading">Memuat detail faktur…</div>}
+              {detailError && <div className="error-banner" role="alert">{detailError}</div>}
+              {detailSuccess && <div className="success-banner" role="status">{detailSuccess}</div>}
+              {invoiceDetail && (
+                <>
+                  <div className="invoice-summary-grid">
+                    <div><span>Total faktur</span><b>{formatIDR(invoiceDetail.invoice.total_amount)}</b></div>
+                    <div><span>Sudah dibayar</span><b>{formatIDR(invoiceDetail.invoice.paid_amount)}</b></div>
+                    <div><span>Sisa piutang</span><b className="balance-highlight">{formatIDR(invoiceDetail.invoice.outstanding_amount)}</b></div>
+                  </div>
+                  <div className="dialog-actions">
+                    <button className="primary" type="button" disabled={invoiceDetail.invoice.outstanding_amount <= 0} onClick={() => { setFormMode(formMode === "payment" ? null : "payment"); setDetailError(""); setDetailSuccess(""); }}>Catat pembayaran</button>
+                    <button className="ghost" type="button" onClick={() => { setFormMode(formMode === "note" ? null : "note"); setDetailError(""); setDetailSuccess(""); }}>Tambah catatan penagihan</button>
+                  </div>
+                  {formMode === "payment" && (
+                    <form className="dialog-form" onSubmit={submitPayment}>
+                      <div className="dialog-form-heading"><h3>Pencatatan pembayaran</h3><p>Sisa yang dapat dibayar: {formatIDR(invoiceDetail.invoice.outstanding_amount)}</p></div>
+                      <label>Nominal pembayaran (Rp)<input type="number" inputMode="numeric" min="1" step="1" max={invoiceDetail.invoice.outstanding_amount} required value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} placeholder="Contoh: 500000" /></label>
+                      <div className="dialog-form-grid">
+                        <label>Tanggal pembayaran<input type="date" required value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></label>
+                        <label>Metode pembayaran<select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)}><option value="cash">Tunai</option><option value="bank_transfer">Transfer bank</option><option value="qr_payment">QR Payment</option><option value="other">Lainnya</option></select></label>
+                      </div>
+                      <label>Referensi transaksi (opsional)<input maxLength={160} value={paymentReference} onChange={(event) => setPaymentReference(event.target.value)} placeholder="Nomor referensi / bukti transfer" /></label>
+                      <label>Catatan (opsional)<textarea rows={2} maxLength={1000} value={paymentNotes} onChange={(event) => setPaymentNotes(event.target.value)} placeholder="Keterangan pembayaran" /></label>
+                      <div className="dialog-form-actions"><button className="ghost" type="button" onClick={() => setFormMode(null)}>Batal</button><button className="primary" type="submit" disabled={actionBusy}>{actionBusy ? "Menyimpan…" : "Simpan pembayaran"}</button></div>
+                    </form>
+                  )}
+                  {formMode === "note" && (
+                    <form className="dialog-form" onSubmit={submitCollectionNote}>
+                      <div className="dialog-form-heading"><h3>Aktivitas penagihan</h3><p>Catat hasil komunikasi dan jadwal berikutnya.</p></div>
+                      <label>Hasil komunikasi<select value={collectionOutcome} onChange={(event) => setCollectionOutcome(event.target.value)}><option value="no_answer">Tidak dijawab</option><option value="promised_to_pay">Berjanji membayar</option><option value="paid_part">Membayar sebagian</option><option value="disputed">Ada sengketa</option><option value="other">Lainnya</option></select></label>
+                      <label>Catatan aktivitas<textarea rows={3} minLength={2} maxLength={1200} required value={collectionNoteText} onChange={(event) => setCollectionNoteText(event.target.value)} placeholder="Tuliskan hasil komunikasi dengan pelanggan…" /></label>
+                      <label>Jadwal tindak lanjut (opsional)<input type="date" value={nextFollowUpDate} onChange={(event) => setNextFollowUpDate(event.target.value)} /></label>
+                      <div className="dialog-form-actions"><button className="ghost" type="button" onClick={() => setFormMode(null)}>Batal</button><button className="primary" type="submit" disabled={actionBusy}>{actionBusy ? "Menyimpan…" : "Simpan aktivitas"}</button></div>
+                    </form>
+                  )}
+                  {invoiceDetail.items.length > 0 && <div className="dialog-history"><h3>Rincian barang / jasa</h3>{invoiceDetail.items.map((item) => <div className="dialog-line" key={item.id}><span>{item.description} × {item.quantity}</span><b>{formatIDR(item.line_total)}</b></div>)}</div>}
+                  <div className="dialog-history">
+                    <h3>Riwayat pembayaran <span>{invoiceDetail.payments.length}</span></h3>
+                    {invoiceDetail.payments.length ? invoiceDetail.payments.map((payment) => <div className="history-item" key={payment.id}><div><b>{formatIDR(payment.amount)}</b><small>{shortDate(payment.payment_date)} · {paymentMethodLabel(payment.method)}</small>{payment.reference && <small>Ref: {payment.reference}</small>}{payment.notes && <small>{payment.notes}</small>}</div></div>) : <p className="muted">Belum ada pembayaran tercatat.</p>}
+                  </div>
+                  <div className="dialog-history">
+                    <h3>Riwayat penagihan <span>{invoiceDetail.collectionNotes.length}</span></h3>
+                    {invoiceDetail.collectionNotes.length ? invoiceDetail.collectionNotes.map((item) => <div className="history-item" key={item.id}><div><b>{collectionOutcomeLabel(item.outcome)}</b><small>{item.note}</small>{item.next_follow_up_date && <small>Tindak lanjut: {shortDate(item.next_follow_up_date)}</small>}</div></div>) : <p className="muted">Belum ada catatan penagihan.</p>}
+                  </div>
+                  {isDemo && <p className="readonly-note">Perubahan di sini hanya tersimpan sementara di sesi demo dan akan direset saat Anda keluar.</p>}
+                </>
+              )}
+            </section>
+          </div>
+        )}
+
         {section === "overview" && summary && (
           <>
             <div className="metrics">
@@ -353,7 +615,7 @@ export default function App() {
 
             <section className="panel recent-panel">
               <div className="panel-heading"><div><p className="section-kicker">MONITORING</p><h2>Faktur yang perlu dipantau</h2><p>Daftar contoh faktur dengan sisa pembayaran</p></div><button className="text-action" onClick={() => setSection("invoices")}>Semua faktur <span aria-hidden="true">→</span></button></div>
-              <InvoiceTable invoices={invoices.slice(0, 4)} />
+              <InvoiceTable invoices={invoices.slice(0, 4)} onOpen={openInvoiceDetail} />
             </section>
           </>
         )}
@@ -395,7 +657,7 @@ export default function App() {
                 <button className={collectionFilter === "followup" ? "active" : ""} onClick={() => setCollectionFilter("followup")}>Ada jadwal</button>
               </div>
             </div>
-            <CollectionTable receivables={filteredReceivables} isDemo={isDemo} />
+            <CollectionTable receivables={filteredReceivables} isDemo={isDemo} onOpen={(item) => openInvoiceDetail({ id: item.invoice_id, invoice_number: item.invoice_number, due_date: item.due_date, customer_name: item.customer_name, total_amount: item.total_amount, paid_amount: item.paid_amount, outstanding_amount: item.outstanding_amount, payment_status: item.outstanding_amount <= 0 ? "paid" : item.paid_amount > 0 ? "partial" : item.days_overdue > 0 ? "overdue" : "unpaid" })} />
           </section>
         )}
 
@@ -403,7 +665,7 @@ export default function App() {
           <section className="panel table-panel">
             <div className="panel-heading table-heading"><div><p className="section-kicker">MONITORING PEMBAYARAN</p><h2>Faktur & piutang</h2><p>Periksa nilai faktur, pembayaran, dan saldo tersisa</p></div><span className="count-chip">{invoices.length} faktur</span></div>
             {isDemo && <div className="readonly-note">Data simulasi. Status dan nominal tidak merepresentasikan transaksi nyata.</div>}
-            <InvoiceTable invoices={invoices} />
+            <InvoiceTable invoices={invoices} onOpen={openInvoiceDetail} />
           </section>
         )}
 
@@ -423,13 +685,13 @@ function CustomerTable({ customers }: { customers: Customer[] }) {
   </tbody></table></div>;
 }
 
-function InvoiceTable({ invoices }: { invoices: Invoice[] }) {
-  return <div className="table-wrap"><table><thead><tr><th>Nomor faktur</th><th>Pelanggan</th><th>Jatuh tempo</th><th>Status</th><th className="numeric">Total faktur</th><th className="numeric">Sisa piutang</th></tr></thead><tbody>
-    {invoices.length ? invoices.map((invoice) => <tr key={invoice.id}><td><b className="table-primary">{invoice.invoice_number}</b></td><td>{invoice.customer_name}</td><td>{shortDate(invoice.due_date)}</td><td><span className={"status-tag " + statusTone(invoice.payment_status)}>{statusLabel(invoice.payment_status)}</span></td><td className="numeric">{formatIDR(invoice.total_amount)}</td><td className="numeric amount-cell">{formatIDR(invoice.outstanding_amount)}</td></tr>) : <tr><td colSpan={6} className="empty">Belum ada faktur.</td></tr>}
+function InvoiceTable({ invoices, onOpen }: { invoices: Invoice[]; onOpen: (invoice: Invoice) => void }) {
+  return <div className="table-wrap"><table><thead><tr><th>Nomor faktur</th><th>Pelanggan</th><th>Jatuh tempo</th><th>Status</th><th className="numeric">Total faktur</th><th className="numeric">Sisa piutang</th><th>Tindakan</th></tr></thead><tbody>
+    {invoices.length ? invoices.map((invoice) => <tr key={invoice.id}><td><b className="table-primary">{invoice.invoice_number}</b></td><td>{invoice.customer_name}</td><td>{shortDate(invoice.due_date)}</td><td><span className={"status-tag " + statusTone(invoice.payment_status)}>{statusLabel(invoice.payment_status)}</span></td><td className="numeric">{formatIDR(invoice.total_amount)}</td><td className="numeric amount-cell">{formatIDR(invoice.outstanding_amount)}</td><td><button className="table-action" type="button" onClick={() => onOpen(invoice)}>Detail</button></td></tr>) : <tr><td colSpan={7} className="empty">Belum ada faktur.</td></tr>}
   </tbody></table></div>;
 }
 
-function CollectionTable({ receivables, isDemo }: { receivables: Receivable[]; isDemo: boolean }) {
+function CollectionTable({ receivables, isDemo, onOpen }: { receivables: Receivable[]; isDemo: boolean; onOpen: (item: Receivable) => void }) {
   return <div className="table-wrap"><table className="collection-table"><thead><tr><th>Pelanggan / Faktur</th><th>Jatuh tempo</th><th>Keterlambatan</th><th>Aktivitas terakhir</th><th className="numeric">Sisa piutang</th><th>Tindakan</th></tr></thead><tbody>
     {receivables.length ? receivables.map((item) => {
       const phone = (item.customer_phone || "").replace(/\D/g, "");
@@ -442,10 +704,26 @@ function CollectionTable({ receivables, isDemo }: { receivables: Receivable[]; i
         <td>{item.days_overdue > 0 ? <span className="status-tag late">{item.days_overdue} hari</span> : <span className="status-tag pending">Belum terlambat</span>}</td>
         <td><span className="activity-note">{item.last_note || "Belum ada catatan"}</span><small className="table-secondary">{item.next_follow_up_date ? "Tindak lanjut: " + shortDate(item.next_follow_up_date) : "Belum dijadwalkan"}</small></td>
         <td className="numeric amount-cell">{formatIDR(item.outstanding_amount)}</td>
-        <td>{!isDemo && phone.length >= 8 ? <a className="whatsapp-link" href={whatsappUrl} target="_blank" rel="noreferrer">Hubungi WhatsApp ↗</a> : <span className="muted-action">{isDemo ? "Mode demo" : "Kontak kosong"}</span>}</td>
+        <td><div className="collection-actions"><button className="table-action" type="button" onClick={() => onOpen(item)}>Detail</button>{!isDemo && phone.length >= 8 ? <a className="whatsapp-link" href={whatsappUrl} target="_blank" rel="noreferrer">WhatsApp ↗</a> : <span className="muted-action">{isDemo ? "Demo" : "Kontak kosong"}</span>}</div></td>
       </tr>;
     }) : <tr><td colSpan={6} className="empty">Tidak ada piutang yang sesuai filter.</td></tr>}
   </tbody></table></div>;
+}
+
+function localDateISO() {
+  const now = new Date();
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+}
+
+function paymentMethodLabel(method: string) {
+  const labels: Record<string, string> = { cash: "Tunai", bank_transfer: "Transfer bank", qr_payment: "QR Payment", other: "Lainnya" };
+  return labels[method] || method;
+}
+
+function collectionOutcomeLabel(outcome: string | null) {
+  const labels: Record<string, string> = { no_answer: "Tidak dijawab", promised_to_pay: "Berjanji membayar", paid_part: "Membayar sebagian", disputed: "Ada sengketa", other: "Lainnya" };
+  return outcome ? labels[outcome] || outcome : "Aktivitas penagihan";
 }
 
 function statusLabel(status: string) {
