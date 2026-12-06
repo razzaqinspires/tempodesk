@@ -4,6 +4,7 @@ import {
   DEMO_CUSTOMERS,
   DEMO_INVOICES,
   DEMO_ORGANIZATION,
+  DEMO_RECEIVABLES,
   DEMO_SUMMARY,
   DEMO_USER
 } from "./demo";
@@ -49,7 +50,7 @@ type Receivable = {
 
 
 const DEMO_SESSION_KEY = "tempodesk_demo_mode";
-const APP_VERSION = "0.2.0";
+const APP_VERSION = "0.3.0";
 
 export default function App() {
   const [isDemo, setIsDemo] = useState(() => localStorage.getItem(DEMO_SESSION_KEY) === "true");
@@ -74,7 +75,7 @@ export default function App() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerQuery, setCustomerQuery] = useState("");
-  const [section, setSection] = useState<"overview" | "customers" | "invoices">("overview");
+  const [section, setSection] = useState<"overview" | "customers" | "invoices" | "collections">("overview");
 
   async function refresh() {
     if (isDemo) {
@@ -208,6 +209,21 @@ export default function App() {
     );
   }, [customers, customerQuery]);
 
+  const filteredReceivables = useMemo(() => {
+    const query = collectionQuery.trim().toLowerCase();
+    return receivables.filter((item) => {
+      const matchesFilter = collectionFilter === "all"
+        || (collectionFilter === "overdue" && item.days_overdue > 0)
+        || (collectionFilter === "followup" && Boolean(item.next_follow_up_date));
+      const matchesQuery = !query
+        || item.customer_name.toLowerCase().includes(query)
+        || item.invoice_number.toLowerCase().includes(query);
+      return matchesFilter && matchesQuery;
+    });
+  }, [receivables, collectionFilter, collectionQuery]);
+  const overdueReceivableCount = receivables.filter((item) => item.days_overdue > 0).length;
+  const receivableBalance = receivables.reduce((total, item) => total + item.outstanding_amount, 0);
+
   if ((!token && !isDemo) || !user) {
     return (
       <main className="auth-shell">
@@ -257,20 +273,7 @@ export default function App() {
   }
 
   const agingMax = Math.max(1, ...(summary?.aging.map((item) => item.amount) || [1]));
-  const filteredReceivables = useMemo(() => {
-    const query = collectionQuery.trim().toLowerCase();
-    return receivables.filter((item) => {
-      const matchesFilter = collectionFilter === "all"
-        || (collectionFilter === "overdue" && item.days_overdue > 0)
-        || (collectionFilter === "followup" && Boolean(item.next_follow_up_date));
-      const matchesQuery = !query
-        || item.customer_name.toLowerCase().includes(query)
-        || item.invoice_number.toLowerCase().includes(query);
-      return matchesFilter && matchesQuery;
-    });
-  }, [receivables, collectionFilter, collectionQuery]);
-  const overdueReceivableCount = receivables.filter((item) => item.days_overdue > 0).length;
-  const receivableBalance = receivables.reduce((total, item) => total + item.outstanding_amount, 0);
+
 
   return (
     <div className="app-shell">
@@ -302,9 +305,9 @@ export default function App() {
       <main className="main">
         <header className="page-header">
           <div>
-            <p className="eyebrow">WORKSPACE <span>/</span> {section === "overview" ? "RINGKASAN" : section === "customers" ? "PELANGGAN" : "FAKTUR"}</p>
-            <h1>{section === "overview" ? "Ringkasan bisnis" : section === "customers" ? "Pelanggan" : "Faktur & piutang"}</h1>
-            <p className="page-subtitle">{section === "overview" ? "Pantau posisi piutang dan prioritas penagihan." : section === "customers" ? "Kelola relasi pelanggan dan saldo piutang." : "Tinjau status pembayaran dan tanggal jatuh tempo."}</p>
+            <p className="eyebrow">WORKSPACE <span>/</span> {section === "overview" ? "RINGKASAN" : section === "customers" ? "PELANGGAN" : section === "collections" ? "PENAGIHAN" : "FAKTUR"}</p>
+            <h1>{section === "overview" ? "Ringkasan bisnis" : section === "customers" ? "Pelanggan" : section === "collections" ? "Penagihan" : "Faktur & piutang"}</h1>
+            <p className="page-subtitle">{section === "overview" ? "Pantau posisi piutang dan prioritas penagihan." : section === "customers" ? "Kelola relasi pelanggan dan saldo piutang." : section === "collections" ? "Atur prioritas kontak dan pantau tindak lanjut pelanggan." : "Tinjau status pembayaran dan tanggal jatuh tempo."}</p>
           </div>
           <button className="ghost refresh-button" onClick={() => refresh().catch((err) => setError(err.message))}><span aria-hidden="true">↻</span> Muat ulang</button>
         </header>
@@ -429,7 +432,7 @@ function InvoiceTable({ invoices }: { invoices: Invoice[] }) {
 function CollectionTable({ receivables, isDemo }: { receivables: Receivable[]; isDemo: boolean }) {
   return <div className="table-wrap"><table className="collection-table"><thead><tr><th>Pelanggan / Faktur</th><th>Jatuh tempo</th><th>Keterlambatan</th><th>Aktivitas terakhir</th><th className="numeric">Sisa piutang</th><th>Tindakan</th></tr></thead><tbody>
     {receivables.length ? receivables.map((item) => {
-      const phone = (item.customer_phone || "").replace(/\\D/g, "");
+      const phone = (item.customer_phone || "").replace(/\D/g, "");
       const normalizedPhone = phone.startsWith("0") ? "62" + phone.slice(1) : phone.startsWith("62") ? phone : "62" + phone;
       const message = "Halo " + item.customer_name + ", kami ingin mengingatkan mengenai faktur " + item.invoice_number + " dengan sisa pembayaran " + formatIDR(item.outstanding_amount) + ". Mohon konfirmasi rencana pembayarannya. Terima kasih.";
       const whatsappUrl = "https://wa.me/" + normalizedPhone + "?text=" + encodeURIComponent(message);
