@@ -103,10 +103,6 @@ export default function App() {
 
   async function refresh() {
     if (isDemo) {
-      setSummary(DEMO_SUMMARY);
-      setCustomers(DEMO_CUSTOMERS);
-      setInvoices(DEMO_INVOICES);
-      setReceivables(DEMO_RECEIVABLES);
       setError("");
       return;
     }
