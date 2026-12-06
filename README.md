@@ -4,7 +4,7 @@
 
 TempoDesk is an early MVP foundation for tracking customers, credit invoices, partial payments, outstanding balances, and collection follow-ups. It is designed around Indonesian Rupiah (integer IDR values) and an organization-scoped data model.
 
-> Product status: `0.3.0` — MVP foundation with a collections priority workspace. This is not yet a market-validated product. Pricing and feature priorities remain hypotheses until customer interviews and pilot usage confirm them.
+> Product status: `0.4.0` — MVP foundation with payment capture and collection activity workflows. This is not yet a market-validated product. Pricing and feature priorities remain hypotheses until customer interviews and pilot usage confirm them.
 
 ## Included in this version
 
@@ -15,6 +15,7 @@ TempoDesk is an early MVP foundation for tracking customers, credit invoices, pa
 - Partial payments with overpayment protection.
 - Dashboard summary and receivables aging buckets.
 - Collection priority workspace with overdue filters, latest collection notes, next follow-up dates, and WhatsApp click-to-chat for real customer records.
+- Invoice detail view with payment history, partial-payment capture, and collection activity notes/follow-up scheduling. Demo changes remain local to the current session.
 - Collection notes and next-follow-up dates.
 - WhatsApp click-to-chat links in the web interface (no paid WhatsApp API dependency).
 - PostgreSQL migration, Docker Compose database, API tests, and responsive web UI.
