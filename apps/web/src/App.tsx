@@ -347,7 +347,7 @@ export default function App() {
                 <div className="panel-heading"><div><p className="section-kicker">TINDAK LANJUT</p><h2>Perlu perhatian</h2><p>Ringkasan pekerjaan penagihan</p></div><span className="panel-symbol warning-symbol">!</span></div>
                 <div className="attention-stat"><strong>{summary.overdueInvoiceCount.toString().padStart(2, "0")}</strong><span>Faktur melewati jatuh tempo</span></div>
                 <div className="attention-stat"><strong>{summary.openInvoiceCount.toString().padStart(2, "0")}</strong><span>Faktur belum lunas</span></div>
-                <button className="text-action" onClick={() => setSection("invoices")}>Lihat daftar faktur <span aria-hidden="true">→</span></button>
+                <button className="text-action" onClick={() => setSection("collections")}>Buka prioritas penagihan <span aria-hidden="true">→</span></button>
               </section>
             </div>
 
@@ -425,7 +425,7 @@ function CustomerTable({ customers }: { customers: Customer[] }) {
 
 function InvoiceTable({ invoices }: { invoices: Invoice[] }) {
   return <div className="table-wrap"><table><thead><tr><th>Nomor faktur</th><th>Pelanggan</th><th>Jatuh tempo</th><th>Status</th><th className="numeric">Total faktur</th><th className="numeric">Sisa piutang</th></tr></thead><tbody>
-    {invoices.length ? invoices.map((invoice) => <tr key={invoice.id}><td><b className="table-primary">{invoice.invoice_number}</b></td><td>{invoice.customer_name}</td><td>{shortDate(invoice.due_date)}</td><td><span className={"status-tag " + statusTone(invoice.payment_status)}>{invoice.payment_status}</span></td><td className="numeric">{formatIDR(invoice.total_amount)}</td><td className="numeric amount-cell">{formatIDR(invoice.outstanding_amount)}</td></tr>) : <tr><td colSpan={6} className="empty">Belum ada faktur.</td></tr>}
+    {invoices.length ? invoices.map((invoice) => <tr key={invoice.id}><td><b className="table-primary">{invoice.invoice_number}</b></td><td>{invoice.customer_name}</td><td>{shortDate(invoice.due_date)}</td><td><span className={"status-tag " + statusTone(invoice.payment_status)}>{statusLabel(invoice.payment_status)}</span></td><td className="numeric">{formatIDR(invoice.total_amount)}</td><td className="numeric amount-cell">{formatIDR(invoice.outstanding_amount)}</td></tr>) : <tr><td colSpan={6} className="empty">Belum ada faktur.</td></tr>}
   </tbody></table></div>;
 }
 
@@ -448,8 +448,21 @@ function CollectionTable({ receivables, isDemo }: { receivables: Receivable[]; i
   </tbody></table></div>;
 }
 
+function statusLabel(status: string) {
+  const labels: Record<string, string> = {
+    paid: "Lunas",
+    partial: "Sebagian",
+    overdue: "Terlambat",
+    unpaid: "Belum lunas",
+    void: "Dibatalkan"
+  };
+  return labels[status.toLowerCase()] || status;
+}
+
 function statusTone(status: string) {
-  if (status.toLowerCase().includes("terlambat")) return "late";
-  if (status.toLowerCase().includes("sebagian")) return "partial";
+  const normalized = status.toLowerCase();
+  if (normalized === "overdue" || normalized.includes("terlambat")) return "late";
+  if (normalized === "partial" || normalized.includes("sebagian")) return "partial";
+  if (normalized === "paid" || normalized.includes("lunas")) return "success";
   return "pending";
 }
