@@ -30,6 +30,23 @@ type Invoice = {
   payment_status: string;
 };
 type AuthResult = { token: string; user: User; organization: { name: string } };
+type Receivable = {
+  invoice_id: string;
+  invoice_number: string;
+  issue_date: string;
+  due_date: string;
+  customer_id: string;
+  customer_name: string;
+  customer_phone?: string | null;
+  total_amount: number;
+  paid_amount: number;
+  outstanding_amount: number;
+  days_overdue: number;
+  last_note?: string | null;
+  last_outcome?: string | null;
+  next_follow_up_date?: string | null;
+};
+
 
 const DEMO_SESSION_KEY = "tempodesk_demo_mode";
 const APP_VERSION = "0.2.0";
@@ -49,6 +66,9 @@ export default function App() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [receivables, setReceivables] = useState<Receivable[]>([]);
+  const [collectionFilter, setCollectionFilter] = useState<"all" | "overdue" | "followup">("all");
+  const [collectionQuery, setCollectionQuery] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [customerName, setCustomerName] = useState("");
@@ -61,17 +81,20 @@ export default function App() {
       setSummary(DEMO_SUMMARY);
       setCustomers(DEMO_CUSTOMERS);
       setInvoices(DEMO_INVOICES);
+      setReceivables(DEMO_RECEIVABLES);
       setError("");
       return;
     }
-    const [s, c, i] = await Promise.all([
+    const [s, c, i, r] = await Promise.all([
       api<{ summary: Summary }>("/api/dashboard/summary"),
       api<{ customers: Customer[] }>("/api/customers"),
-      api<{ invoices: Invoice[] }>("/api/invoices")
+      api<{ invoices: Invoice[] }>("/api/invoices"),
+      api<{ receivables: Receivable[] }>("/api/collections")
     ]);
     setSummary(s.summary);
     setCustomers(c.customers);
     setInvoices(i.invoices);
+    setReceivables(r.receivables);
   }
 
   useEffect(() => {
@@ -82,6 +105,7 @@ export default function App() {
       setSummary(DEMO_SUMMARY);
       setCustomers(DEMO_CUSTOMERS);
       setInvoices(DEMO_INVOICES);
+      setReceivables(DEMO_RECEIVABLES);
       setError("");
       return;
     }
@@ -139,6 +163,7 @@ export default function App() {
     setSummary(DEMO_SUMMARY);
     setCustomers(DEMO_CUSTOMERS);
     setInvoices(DEMO_INVOICES);
+      setReceivables(DEMO_RECEIVABLES);
     setSection("overview");
     setError("");
   }
@@ -170,6 +195,7 @@ export default function App() {
     setSummary(null);
     setCustomers([]);
     setInvoices([]);
+    setReceivables([]);
     setError("");
     setSection("overview");
   }
@@ -231,6 +257,20 @@ export default function App() {
   }
 
   const agingMax = Math.max(1, ...(summary?.aging.map((item) => item.amount) || [1]));
+  const filteredReceivables = useMemo(() => {
+    const query = collectionQuery.trim().toLowerCase();
+    return receivables.filter((item) => {
+      const matchesFilter = collectionFilter === "all"
+        || (collectionFilter === "overdue" && item.days_overdue > 0)
+        || (collectionFilter === "followup" && Boolean(item.next_follow_up_date));
+      const matchesQuery = !query
+        || item.customer_name.toLowerCase().includes(query)
+        || item.invoice_number.toLowerCase().includes(query);
+      return matchesFilter && matchesQuery;
+    });
+  }, [receivables, collectionFilter, collectionQuery]);
+  const overdueReceivableCount = receivables.filter((item) => item.days_overdue > 0).length;
+  const receivableBalance = receivables.reduce((total, item) => total + item.outstanding_amount, 0);
 
   return (
     <div className="app-shell">
@@ -248,6 +288,7 @@ export default function App() {
           <button className={section === "overview" ? "selected" : ""} onClick={() => setSection("overview")}><span className="nav-icon">▦</span><span>Ringkasan</span></button>
           <button className={section === "customers" ? "selected" : ""} onClick={() => setSection("customers")}><span className="nav-icon">♙</span><span>Pelanggan</span></button>
           <button className={section === "invoices" ? "selected" : ""} onClick={() => setSection("invoices")}><span className="nav-icon">▤</span><span>Faktur & piutang</span></button>
+          <button className={section === "collections" ? "selected" : ""} onClick={() => setSection("collections")}><span className="nav-icon">◷</span><span>Penagihan</span></button>
         </nav>
         <div className="sidebar-bottom">
           <div className="profile">
@@ -331,6 +372,30 @@ export default function App() {
           </section>
         )}
 
+        {section === "collections" && (
+          <section className="panel table-panel">
+            <div className="panel-heading table-heading">
+              <div><p className="section-kicker">COLLECTION WORKSPACE</p><h2>Prioritas penagihan</h2><p>Daftar faktur terbuka yang perlu dipantau dan ditindaklanjuti</p></div>
+              <span className="count-chip">{receivables.length} piutang aktif</span>
+            </div>
+            <div className="collection-metrics">
+              <div><span>Total sisa piutang</span><b>{formatIDR(receivableBalance)}</b></div>
+              <div><span>Faktur terlambat</span><b className="collection-overdue">{overdueReceivableCount}</b></div>
+              <div><span>Jadwal tindak lanjut</span><b>{receivables.filter((item) => Boolean(item.next_follow_up_date)).length}</b></div>
+            </div>
+            {isDemo && <div className="readonly-note">Data simulasi hanya untuk eksplorasi. Kontak WhatsApp pada mode demo dinonaktifkan.</div>}
+            <div className="collection-toolbar">
+              <input className="search-input" aria-label="Cari faktur atau pelanggan" placeholder="Cari nomor faktur atau pelanggan…" value={collectionQuery} onChange={(event) => setCollectionQuery(event.target.value)} />
+              <div className="filter-segment" role="group" aria-label="Filter penagihan">
+                <button className={collectionFilter === "all" ? "active" : ""} onClick={() => setCollectionFilter("all")}>Semua</button>
+                <button className={collectionFilter === "overdue" ? "active" : ""} onClick={() => setCollectionFilter("overdue")}>Terlambat</button>
+                <button className={collectionFilter === "followup" ? "active" : ""} onClick={() => setCollectionFilter("followup")}>Ada jadwal</button>
+              </div>
+            </div>
+            <CollectionTable receivables={filteredReceivables} isDemo={isDemo} />
+          </section>
+        )}
+
         {section === "invoices" && (
           <section className="panel table-panel">
             <div className="panel-heading table-heading"><div><p className="section-kicker">MONITORING PEMBAYARAN</p><h2>Faktur & piutang</h2><p>Periksa nilai faktur, pembayaran, dan saldo tersisa</p></div><span className="count-chip">{invoices.length} faktur</span></div>
@@ -358,6 +423,25 @@ function CustomerTable({ customers }: { customers: Customer[] }) {
 function InvoiceTable({ invoices }: { invoices: Invoice[] }) {
   return <div className="table-wrap"><table><thead><tr><th>Nomor faktur</th><th>Pelanggan</th><th>Jatuh tempo</th><th>Status</th><th className="numeric">Total faktur</th><th className="numeric">Sisa piutang</th></tr></thead><tbody>
     {invoices.length ? invoices.map((invoice) => <tr key={invoice.id}><td><b className="table-primary">{invoice.invoice_number}</b></td><td>{invoice.customer_name}</td><td>{shortDate(invoice.due_date)}</td><td><span className={"status-tag " + statusTone(invoice.payment_status)}>{invoice.payment_status}</span></td><td className="numeric">{formatIDR(invoice.total_amount)}</td><td className="numeric amount-cell">{formatIDR(invoice.outstanding_amount)}</td></tr>) : <tr><td colSpan={6} className="empty">Belum ada faktur.</td></tr>}
+  </tbody></table></div>;
+}
+
+function CollectionTable({ receivables, isDemo }: { receivables: Receivable[]; isDemo: boolean }) {
+  return <div className="table-wrap"><table className="collection-table"><thead><tr><th>Pelanggan / Faktur</th><th>Jatuh tempo</th><th>Keterlambatan</th><th>Aktivitas terakhir</th><th className="numeric">Sisa piutang</th><th>Tindakan</th></tr></thead><tbody>
+    {receivables.length ? receivables.map((item) => {
+      const phone = (item.customer_phone || "").replace(/\\D/g, "");
+      const normalizedPhone = phone.startsWith("0") ? "62" + phone.slice(1) : phone.startsWith("62") ? phone : "62" + phone;
+      const message = "Halo " + item.customer_name + ", kami ingin mengingatkan mengenai faktur " + item.invoice_number + " dengan sisa pembayaran " + formatIDR(item.outstanding_amount) + ". Mohon konfirmasi rencana pembayarannya. Terima kasih.";
+      const whatsappUrl = "https://wa.me/" + normalizedPhone + "?text=" + encodeURIComponent(message);
+      return <tr key={item.invoice_id}>
+        <td><b className="table-primary">{item.customer_name}</b><small className="table-secondary">{item.invoice_number}</small></td>
+        <td>{shortDate(item.due_date)}</td>
+        <td>{item.days_overdue > 0 ? <span className="status-tag late">{item.days_overdue} hari</span> : <span className="status-tag pending">Belum terlambat</span>}</td>
+        <td><span className="activity-note">{item.last_note || "Belum ada catatan"}</span><small className="table-secondary">{item.next_follow_up_date ? "Tindak lanjut: " + shortDate(item.next_follow_up_date) : "Belum dijadwalkan"}</small></td>
+        <td className="numeric amount-cell">{formatIDR(item.outstanding_amount)}</td>
+        <td>{!isDemo && phone.length >= 8 ? <a className="whatsapp-link" href={whatsappUrl} target="_blank" rel="noreferrer">Hubungi WhatsApp ↗</a> : <span className="muted-action">{isDemo ? "Mode demo" : "Kontak kosong"}</span>}</td>
+      </tr>;
+    }) : <tr><td colSpan={6} className="empty">Tidak ada piutang yang sesuai filter.</td></tr>}
   </tbody></table></div>;
 }
 
