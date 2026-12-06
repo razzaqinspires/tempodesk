@@ -1,4 +1,4 @@
-# API Contract — 0.1.0
+# API Contract — 0.3.0
 
 Base URL: `http://localhost:4000`. Protected endpoints require `Authorization: Bearer <access-token>`.
 
@@ -25,7 +25,7 @@ Collection outcomes: `no_answer`, `promised_to_pay`, `paid_part`, `disputed`, `o
 ## Dashboard and collections
 - `GET /api/dashboard/summary` — receivables totals, due amounts, counts, and aging buckets.
 - `GET /api/dashboard/recent-invoices` — urgent outstanding invoices.
-- `GET /api/collections` — outstanding invoices with customer contact and latest activity.
+- `GET /api/collections` — organization-scoped outstanding invoices with customer contact, overdue-day count, latest collection note/outcome, and next follow-up date. Results are ordered to surface due follow-ups and overdue items first.
 - `GET /health` — process health indicator.
 
 ## Error format
